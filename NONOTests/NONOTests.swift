@@ -3,6 +3,19 @@ import Testing
 
 struct NONOTests {
 
+    @Test func groupsAccentedLettersWithoutDiacritics() {
+        for name in ["哎我黑切讷", "Ā", "á", "ǎ", "à", "A\u{0304}"] {
+            let url = "https://my.erohere.art/search/\(name)"
+            #expect(LinkProcessor.organize(url) == "A\n\(url)")
+        }
+        for (name, section) in [("Émile", "E"), ("ǚ", "U"), ("Žan", "Z")] {
+            let url = "https://example.com/\(name)"
+            #expect(LinkProcessor.organize(url) == "\(section)\n\(url)")
+        }
+        let input = "https://example.com/áb\nhttps://example.com/aa\nhttps://example.com/ac"
+        #expect(LinkProcessor.organize(input) == "A\nhttps://example.com/aa\nhttps://example.com/áb\nhttps://example.com/ac")
+    }
+
     @Test func recognizesIwaraVideoProfilesWithoutSchemes() {
         let input = """
         www.iwara.tv/profile/fddjjk/videos

@@ -100,7 +100,8 @@ enum LinkProcessor {
     nonisolated private static func normalizedSortKey(for identifier: String) -> String {
         let withoutUnderscores = identifier.replacingOccurrences(of: "_", with: "")
         let key = withoutUnderscores.isEmpty ? identifier : withoutUnderscores
-        return key.applyingTransform(.toLatin, reverse: false) ?? key
+        let latinKey = key.applyingTransform(.toLatin, reverse: false) ?? key
+        return latinKey.folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US_POSIX"))
     }
 
     nonisolated private static func queryIdentifier(host: String, path: String, items: [URLQueryItem]) -> String? {
@@ -143,7 +144,10 @@ enum LinkProcessor {
         guard let first = sortKey.first else { return "#" }
         if first.isNumber { return "#" }
         guard let firstLetter = sortKey.first(where: \.isLetter) else { return "#" }
-        return String(firstLetter).uppercased()
+        let title = String(firstLetter).uppercased()
+        guard title.count == 1, let scalar = title.unicodeScalars.first,
+              (65...90).contains(scalar.value) else { return "#" }
+        return title
     }
 
     nonisolated private static func profileIdentifier(host: String, path: String) -> String? {
