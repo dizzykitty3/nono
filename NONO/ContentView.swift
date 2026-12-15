@@ -2,7 +2,19 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+extension LinkProcessor.OrganizationResult {
+    nonisolated func countSummary(separator: String = " · ") -> String {
+        let links = linkCount == 1 ? "1 link" : "\(linkCount) links"
+        guard duplicateCount > 0 else { return links }
+        let removed = duplicateCount == 1 ? "1 duplicate removed" : "\(duplicateCount) duplicates removed"
+        return links + separator + removed
+    }
+}
+
 struct ContentView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private enum ActionState { case paste, copy }
 
     @AppStorage("organizationCount") private var organizationCount = 0
@@ -17,7 +29,7 @@ struct ContentView: View {
     @State private var pasteFeedbackID: UUID?
 
     private var actionState: ActionState { result == nil ? .paste : .copy }
-    private var linkCount: Int { result?.linkCount ?? 0 }
+    private var feedbackAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.2) }
 
     var body: some View {
         ZStack {
@@ -54,24 +66,31 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Color(uiColor: .systemGroupedBackground))
             .safeAreaInset(edge: .bottom) {
-                HStack(alignment: .center) {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout())
+                layout {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(statusText)
                             .font(.system(.subheadline, design: .monospaced))
                             .foregroundStyle(.primary)
                             .contentTransition(.opacity)
-                            .animation(.easeInOut(duration: 0.2), value: statusText)
-                        Text(linkCount == 1 ? "\(linkCount) link" : "\(linkCount) links")
-                            .font(.system(.subheadline, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .contentTransition(.opacity)
-                            .opacity(actionState == .copy ? 1 : 0)
-                            .animation(.easeInOut(duration: 0.2), value: linkCount)
-                            .animation(.easeInOut(duration: 0.2), value: actionState)
-                            .accessibilityHidden(actionState != .copy)
+                            .animation(feedbackAnimation, value: statusText)
+                        ViewThatFits(in: .horizontal) {
+                            Text(result?.countSummary() ?? "0 links")
+                                .fixedSize()
+                            Text(result?.countSummary(separator: "\n") ?? "0 links")
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.system(.subheadline, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.opacity)
+                        .opacity(result == nil ? 0 : 1)
+                        .animation(feedbackAnimation, value: result?.countSummary())
+                        .accessibilityHidden(result == nil)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Spacer()
                     GlassEffectContainer(spacing: 8) {
                         HStack(spacing: 8) {
                             if didCopy {

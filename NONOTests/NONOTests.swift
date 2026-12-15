@@ -3,6 +3,18 @@ import UIKit
 @testable import NONO
 
 struct NONOTests {
+    @Test func summarizesOnlyRemovedDuplicates() {
+        let alice = "https://x.com/alice"
+        let bob = "https://x.com/bob"
+        #expect(LinkProcessor.organize(alice).countSummary() == "1 link")
+        #expect(LinkProcessor.organize("\(alice)\n\(bob)").countSummary() == "2 links")
+        let pair = LinkProcessor.organize("\(alice)\n\(alice)?s=21")
+        #expect(pair.countSummary() == "1 link · 1 duplicate removed")
+        let batch = LinkProcessor.organize("\(alice)\n\(bob)\n\(alice)\n\(bob)?utm_source=share")
+        #expect(batch.countSummary() == "2 links · 2 duplicates removed")
+        #expect(batch.countSummary(separator: "\n") == "2 links\n2 duplicates removed")
+    }
+
     @MainActor
     @Test func stylesPreviewWithoutChangingPlainText() throws {
         let result = LinkProcessor.organize("📚 收藏\nhttps://x.com/9\nhttps://x.com/álîce")
