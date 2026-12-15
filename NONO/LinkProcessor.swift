@@ -13,7 +13,10 @@ enum LinkProcessor {
 
         let organizedLinks = unique
             .sorted { lhs, rhs in
-                lhs.sortKey.localizedCaseInsensitiveCompare(rhs.sortKey) == .orderedAscending
+                let order = lhs.sortKey.compare(rhs.sortKey, options: [.caseInsensitive, .numeric], locale: .current)
+                if order != .orderedSame { return order == .orderedAscending }
+                if lhs.host != rhs.host { return lhs.host < rhs.host }
+                return lhs.url < rhs.url
             }
         let sections = Dictionary(grouping: organizedLinks, by: \.sectionTitle)
         let groupedLinks = sections
@@ -27,9 +30,12 @@ enum LinkProcessor {
                 [sectionTitle] + (sections[sectionTitle] ?? []).map(\.url)
             }
 
-        let title = notesTitle(in: input)
-        let output = (title.map { [$0] } ?? []) + groupedLinks
-        return output.joined(separator: "\n")
+        let body = groupedLinks.joined(separator: "\n")
+        // A previously organized list can start with a section heading instead of a title.
+        guard let title = notesTitle(in: input), input.trimmingCharacters(in: .newlines) != body else {
+            return body
+        }
+        return "\(title)\n\(body)"
     }
 
     nonisolated static func linkCount(in input: String) -> Int {
@@ -48,7 +54,7 @@ enum LinkProcessor {
     }
 
     nonisolated private static func notesTitle(in input: String) -> String? {
-        guard let firstLine = input.split(separator: "\n", omittingEmptySubsequences: false).first else {
+        guard let firstLine = input.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first else {
             return nil
         }
         let title = String(firstLine)
@@ -77,7 +83,7 @@ enum LinkProcessor {
             ?? profileIdentifier(host: host, path: components.path)
             ?? host.lowercased()
         let sortKey = normalizedSortKey(for: identifier)
-        return Link(url: readableURL(cleanedURL), sortKey: sortKey, sectionTitle: sectionTitle(for: sortKey))
+        return Link(url: readableURL(cleanedURL), host: host.lowercased(), sortKey: sortKey, sectionTitle: sectionTitle(for: sortKey))
     }
 
     nonisolated private static func readableURL(_ url: String) -> String {
@@ -187,6 +193,7 @@ enum LinkProcessor {
 
     private struct Link {
         let url: String
+        let host: String
         let sortKey: String
         let sectionTitle: String
     }

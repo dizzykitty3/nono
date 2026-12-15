@@ -2,6 +2,32 @@ import Testing
 @testable import NONO
 
 struct NONOTests {
+    @Test func sortsNumbersNaturallyAndBreaksTiesByHostThenURL() {
+        let urls = [
+            "https://z.example/alice1",
+            "https://a.example/A_lice2#one",
+            "https://a.example/A_lice2#two",
+            "http://z.example/alice2",
+            "https://a.example/alice10"
+        ]
+        let expected = (["A"] + urls).joined(separator: "\n")
+        for offset in urls.indices {
+            let rotated = urls.dropFirst(offset) + urls.prefix(offset)
+            #expect(LinkProcessor.organize(rotated.joined(separator: "\n")) == expected)
+        }
+    }
+
+    @Test(arguments: [
+        "https://x.com/alice?s=21\nhttps://x.com/9lives\nhttps://x.com/alice",
+        "https://x.com/10\nhttps://x.com/2",
+        "My links\nhttps://example.com/中文",
+        "A\nA\nhttps://x.com/alice"
+    ])
+    func repeatedOrganizationPreservesOutput(_ input: String) {
+        let result = LinkProcessor.organize(input)
+        #expect(LinkProcessor.organize(result) == result)
+    }
+
     @Test(arguments: ["", "   ", "My notes", "Meeting tomorrow\nCall Alex", "Title\nhttps:///alice"])
     func producesNoCopyableTextWithoutLinks(_ input: String) {
         #expect(LinkProcessor.organize(input).isEmpty)
