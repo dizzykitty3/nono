@@ -7,6 +7,7 @@ enum LinkProcessor {
 
     nonisolated static func organize(_ input: String) -> String {
         let cleaned = extractLinks(from: input).compactMap(clean)
+        guard !cleaned.isEmpty else { return "" }
         let unique = Dictionary(grouping: cleaned, by: \.url)
             .compactMap { $0.value.first }
 
@@ -60,7 +61,7 @@ enum LinkProcessor {
         let asciiURLCharacters = CharacterSet(charactersIn: "\u{21}"..."\u{7E}")
         guard let encodedURL = rawURL.addingPercentEncoding(withAllowedCharacters: asciiURLCharacters),
               var components = URLComponents(string: encodedURL),
-              let host = components.host else { return nil }
+              let host = components.host, !host.isEmpty else { return nil }
 
         components.fragment = nil
         components.queryItems = components.queryItems?.filter { item in

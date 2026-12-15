@@ -12,7 +12,8 @@ struct ContentView: View {
     @State private var showsCopyConfirmation = false
     @State private var copyFeedbackID = UUID()
     @State private var showsAbout = false
-    @State private var emptyClipboardFeedbackID: UUID?
+    @State private var pasteMessage = "Clipboard is empty"
+    @State private var pasteFeedbackID: UUID?
 
     var body: some View {
         ZStack {
@@ -90,15 +91,15 @@ struct ContentView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
         }
-        .task(id: emptyClipboardFeedbackID) {
-            guard let feedbackID = emptyClipboardFeedbackID else { return }
+        .task(id: pasteFeedbackID) {
+            guard let feedbackID = pasteFeedbackID else { return }
             do {
                 try await Task.sleep(for: .seconds(2))
             } catch {
                 return
             }
-            guard emptyClipboardFeedbackID == feedbackID else { return }
-            emptyClipboardFeedbackID = nil
+            guard pasteFeedbackID == feedbackID else { return }
+            pasteFeedbackID = nil
         }
         .sheet(isPresented: $showsAbout) {
             NavigationStack {
@@ -190,7 +191,7 @@ struct ContentView: View {
 
     private var statusText: String {
         switch actionState {
-        case .paste: emptyClipboardFeedbackID == nil ? "Ready to paste" : "Clipboard is empty"
+        case .paste: pasteFeedbackID == nil ? "Ready to paste" : pasteMessage
         case .copy: didCopy ? "Copied" : "Organized"
         }
     }
@@ -206,15 +207,20 @@ struct ContentView: View {
         switch actionState {
         case .paste:
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            guard let pastedText = UIPasteboard.general.string, !pastedText.isEmpty else {
-                emptyClipboardFeedbackID = UUID()
+            guard let pastedText = UIPasteboard.general.string, !pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                pasteMessage = "Clipboard is empty"
+                pasteFeedbackID = UUID()
                 return
             }
-            emptyClipboardFeedbackID = nil
-            text = LinkProcessor.organize(pastedText)
-            if LinkProcessor.linkCount(in: text) > 0 {
-                organizationCount += 1
+            let organized = LinkProcessor.organize(pastedText)
+            guard !organized.isEmpty else {
+                pasteMessage = "No links found"
+                pasteFeedbackID = UUID()
+                return
             }
+            pasteFeedbackID = nil
+            text = organized
+            organizationCount += 1
             actionState = .copy
             didCopy = false
         case .copy:
@@ -227,7 +233,7 @@ struct ContentView: View {
 
     private func clearText() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        emptyClipboardFeedbackID = nil
+        pasteFeedbackID = nil
         text = ""
         actionState = .paste
         didCopy = false

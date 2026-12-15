@@ -2,6 +2,11 @@ import Testing
 @testable import NONO
 
 struct NONOTests {
+    @Test(arguments: ["", "   ", "My notes", "Meeting tomorrow\nCall Alex", "Title\nhttps:///alice"])
+    func producesNoCopyableTextWithoutLinks(_ input: String) {
+        #expect(LinkProcessor.organize(input).isEmpty)
+    }
+
 
     @Test func groupsAccentedLettersWithoutDiacritics() {
         for name in ["哎我黑切讷", "Ā", "á", "ǎ", "à", "A\u{0304}"] {
