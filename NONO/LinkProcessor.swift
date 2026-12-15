@@ -5,15 +5,41 @@ enum LinkProcessor {
         "fbclid", "gclid", "dclid", "igshid", "mc_cid", "mc_eid"
     ]
 
-    nonisolated static func organize(_ input: String) -> String {
-        let cleaned = extractLinks(from: input).compactMap(clean)
-        guard !cleaned.isEmpty else { return "" }
-        let unique = Dictionary(grouping: cleaned, by: \.url)
-            .compactMap { $0.value.first }
+    nonisolated struct OrganizationResult: Sendable {
+        let text: String
+        let linkCount: Int
+        let originalCount: Int
+        var duplicateCount: Int { originalCount - linkCount }
+    }
 
+    nonisolated private static let linkExpression = try! NSRegularExpression(
+        pattern: #"(?i)https?://[^\s<>\]\)]+|(?<![\w/@.:-])(?:(?:www\.)?iwara\.tv/profile/|my\.erohere\.(?:art|eu)/search/)[^\s<>\]\)]+"#
+    )
+    nonisolated private static let unicodeExpression = try! NSRegularExpression(
+        pattern: #"(?i)(?:%[CD][0-9A-F]%[89AB][0-9A-F]|%E[0-9A-F](?:%[89AB][0-9A-F]){2}|%F[0-4](?:%[89AB][0-9A-F]){3})"#
+    )
+    nonisolated private static let asciiURLCharacters = CharacterSet(charactersIn: "\u{21}"..."\u{7E}")
+
+    @concurrent
+    static func process(_ input: String) async -> OrganizationResult {
+        organize(input)
+    }
+
+    nonisolated static func organize(_ input: String) -> OrganizationResult {
+        let source = input as NSString
+        var seen = Set<String>()
+        var unique = [Link]()
+        var originalCount = 0
+        linkExpression.enumerateMatches(in: input, range: NSRange(location: 0, length: source.length)) { match, _, _ in
+            guard let match, let link = clean(source.substring(with: match.range)) else { return }
+            originalCount += 1
+            if seen.insert(link.url).inserted { unique.append(link) }
+        }
+        guard !unique.isEmpty else { return OrganizationResult(text: "", linkCount: 0, originalCount: 0) }
+        let locale = Locale.current
         let organizedLinks = unique
             .sorted { lhs, rhs in
-                let order = lhs.sortKey.compare(rhs.sortKey, options: [.caseInsensitive, .numeric], locale: .current)
+                let order = lhs.sortKey.compare(rhs.sortKey, options: [.caseInsensitive, .numeric], locale: locale)
                 if order != .orderedSame { return order == .orderedAscending }
                 if lhs.host != rhs.host { return lhs.host < rhs.host }
                 return lhs.url < rhs.url
@@ -32,39 +58,23 @@ enum LinkProcessor {
 
         let body = groupedLinks.joined(separator: "\n")
         // A previously organized list can start with a section heading instead of a title.
-        guard let title = notesTitle(in: input), input.trimmingCharacters(in: .newlines) != body else {
-            return body
+        var text = body
+        if let title = notesTitle(in: input), input.trimmingCharacters(in: .newlines) != body {
+            text = "\(title)\n\(body)"
         }
-        return "\(title)\n\(body)"
-    }
-
-    nonisolated static func linkCount(in input: String) -> Int {
-        let cleaned = extractLinks(from: input).compactMap(clean)
-        return Set(cleaned.map(\.url)).count
-    }
-
-    nonisolated private static func extractLinks(from input: String) -> [String] {
-        // This also picks up URLs inside Notes-style Markdown links.
-        let pattern = #"(?i)https?://[^\s<>\]\)]+|(?<![\w/@.:-])(?:(?:www\.)?iwara\.tv/profile/|my\.erohere\.(?:art|eu)/search/)[^\s<>\]\)]+"#
-        guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
-        let range = NSRange(input.startIndex..., in: input)
-        return expression.matches(in: input, range: range).compactMap {
-            Range($0.range, in: input).map { String(input[$0]) }
-        }
+        return OrganizationResult(text: text, linkCount: unique.count, originalCount: originalCount)
     }
 
     nonisolated private static func notesTitle(in input: String) -> String? {
-        guard let firstLine = input.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first else {
-            return nil
-        }
-        let title = String(firstLine)
-        return extractLinks(from: title).isEmpty && !title.isEmpty ? title : nil
+        let title = String(input.prefix { $0 != "\n" })
+        guard !title.isEmpty else { return nil }
+        let range = NSRange(title.startIndex..., in: title)
+        return linkExpression.firstMatch(in: title, range: range) == nil ? title : nil
     }
 
     nonisolated private static func clean(_ rawURL: String) -> Link? {
         let rawURL = rawURL.contains("://") ? rawURL : "https://" + rawURL
         // Encode Unicode before parsing so existing percent escapes are not encoded twice.
-        let asciiURLCharacters = CharacterSet(charactersIn: "\u{21}"..."\u{7E}")
         guard let encodedURL = rawURL.addingPercentEncoding(withAllowedCharacters: asciiURLCharacters),
               var components = URLComponents(string: encodedURL),
               let host = components.host, !host.isEmpty else { return nil }
@@ -88,11 +98,9 @@ enum LinkProcessor {
 
     nonisolated private static func readableURL(_ url: String) -> String {
         // Decode only UTF-8 non-ASCII bytes; escaped URL delimiters must stay escaped.
-        guard let expression = try? NSRegularExpression(pattern: #"(?i)(?:%[CD][0-9A-F]%[89AB][0-9A-F]|%E[0-9A-F](?:%[89AB][0-9A-F]){2}|%F[0-4](?:%[89AB][0-9A-F]){3})"#) else {
-            return url
-        }
+        guard url.utf8.contains(0x25) else { return url }
         var result = url
-        let matches = expression.matches(in: url, range: NSRange(url.startIndex..., in: url))
+        let matches = unicodeExpression.matches(in: url, range: NSRange(url.startIndex..., in: url))
         for match in matches.reversed() {
             guard let range = Range(match.range, in: result),
                   let decoded = String(result[range]).removingPercentEncoding,
@@ -107,11 +115,13 @@ enum LinkProcessor {
     nonisolated private static func normalizedSortKey(for identifier: String) -> String {
         let withoutUnderscores = identifier.replacingOccurrences(of: "_", with: "")
         let key = withoutUnderscores.isEmpty ? identifier : withoutUnderscores
+        if key.utf8.allSatisfy({ $0 < 128 }) { return key }
         let latinKey = key.applyingTransform(.toLatin, reverse: false) ?? key
         return latinKey.folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US_POSIX"))
     }
 
     nonisolated private static func queryIdentifier(host: String, path: String, items: [URLQueryItem]) -> String? {
+        guard !items.isEmpty else { return nil }
         // URLComponents handles separators and percent decoding without splitting encoded values.
         let candidates = items.compactMap { item -> (key: String, value: String)? in
             guard let value = item.value?.trimmingCharacters(in: .whitespacesAndNewlines),

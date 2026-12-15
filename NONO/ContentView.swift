@@ -6,14 +6,18 @@ struct ContentView: View {
     private enum ActionState { case paste, copy }
 
     @AppStorage("organizationCount") private var organizationCount = 0
-    @State private var text = ""
-    @State private var actionState: ActionState = .paste
+    @State private var result: LinkProcessor.OrganizationResult?
+    @State private var isProcessing = false
+    @State private var showsProgress = false
     @State private var didCopy = false
     @State private var showsCopyConfirmation = false
     @State private var copyFeedbackID = UUID()
     @State private var showsAbout = false
     @State private var pasteMessage = "Clipboard is empty"
     @State private var pasteFeedbackID: UUID?
+
+    private var actionState: ActionState { result == nil ? .paste : .copy }
+    private var linkCount: Int { result?.linkCount ?? 0 }
 
     var body: some View {
         ZStack {
@@ -29,11 +33,13 @@ struct ContentView: View {
                     aboutButton
                 }
 
-                NotesTextView(text: $text)
+                NotesTextView(text: result?.text ?? "")
                     .padding(12)
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay {
-                        if text.isEmpty && actionState == .paste {
+                        if showsProgress {
+                            ProgressView().accessibilityHidden(true)
+                        } else if result == nil {
                             Text("Paste your social links here")
                                 .foregroundStyle(.secondary)
                                 .allowsHitTesting(false)
@@ -72,6 +78,7 @@ struct ContentView: View {
                                 clearButton
                             }
                             actionButton
+                                .disabled(isProcessing)
                         }
                     }
                 }
@@ -90,6 +97,14 @@ struct ContentView: View {
                     .allowsHitTesting(false)
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
+        }
+        .task(id: isProcessing) {
+            guard isProcessing else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+                guard isProcessing, !Task.isCancelled else { return }
+                showsProgress = true
+            } catch { return }
         }
         .task(id: pasteFeedbackID) {
             guard let feedbackID = pasteFeedbackID else { return }
@@ -185,13 +200,9 @@ struct ContentView: View {
         }
     }
 
-    private var linkCount: Int {
-        LinkProcessor.linkCount(in: text)
-    }
-
     private var statusText: String {
         switch actionState {
-        case .paste: pasteFeedbackID == nil ? "Ready to paste" : pasteMessage
+        case .paste: showsProgress ? "Organizing…" : (pasteFeedbackID == nil ? "Ready to paste" : pasteMessage)
         case .copy: didCopy ? "Copied" : "Organized"
         }
     }
@@ -207,24 +218,30 @@ struct ContentView: View {
         switch actionState {
         case .paste:
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            guard let pastedText = UIPasteboard.general.string, !pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            guard let pastedText = UIPasteboard.general.string,
+                  pastedText.contains(where: { !$0.isWhitespace }) else {
                 pasteMessage = "Clipboard is empty"
                 pasteFeedbackID = UUID()
                 return
             }
-            let organized = LinkProcessor.organize(pastedText)
-            guard !organized.isEmpty else {
-                pasteMessage = "No links found"
-                pasteFeedbackID = UUID()
-                return
-            }
             pasteFeedbackID = nil
-            text = organized
-            organizationCount += 1
-            actionState = .copy
-            didCopy = false
+            isProcessing = true
+            Task {
+                let organized = await LinkProcessor.process(pastedText)
+                isProcessing = false
+                showsProgress = false
+                guard organized.linkCount > 0 else {
+                    pasteMessage = "No links found"
+                    pasteFeedbackID = UUID()
+                    return
+                }
+                result = organized
+                organizationCount += 1
+                didCopy = false
+            }
         case .copy:
-            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]])
+            guard let result else { return }
+            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: result.text]])
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             didCopy = true
             showCopyFeedback()
@@ -234,8 +251,7 @@ struct ContentView: View {
     private func clearText() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         pasteFeedbackID = nil
-        text = ""
-        actionState = .paste
+        result = nil
         didCopy = false
         showsCopyConfirmation = false
     }
