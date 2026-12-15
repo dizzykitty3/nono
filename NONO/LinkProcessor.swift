@@ -2,7 +2,7 @@ import Foundation
 
 enum LinkProcessor {
     nonisolated private static let trackingKeys: Set<String> = [
-        "s", "fbclid", "gclid", "dclid", "igshid", "mc_cid", "mc_eid"
+        "fbclid", "gclid", "dclid", "igshid", "mc_cid", "mc_eid"
     ]
 
     nonisolated static func organize(_ input: String) -> String {
@@ -63,10 +63,10 @@ enum LinkProcessor {
               var components = URLComponents(string: encodedURL),
               let host = components.host, !host.isEmpty else { return nil }
 
-        components.fragment = nil
+        let isX = ["x.com", "www.x.com", "mobile.x.com"].contains(host.lowercased())
         components.queryItems = components.queryItems?.filter { item in
             let key = item.name.lowercased()
-            return !trackingKeys.contains(key) && !key.hasPrefix("utm_")
+            return !trackingKeys.contains(key) && !key.hasPrefix("utm_") && !(isX && item.name == "s")
         }
         if components.queryItems?.isEmpty == true {
             components.queryItems = nil

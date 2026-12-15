@@ -48,7 +48,7 @@ struct NONOTests {
 
     @Test func cleansAndDeduplicatesIwaraProfiles() {
         for host in ["iwara.tv", "www.iwara.tv"] {
-            let url = "https://\(host)/profile/alice/videos/"
+            let url = "https://\(host)/profile/alice/videos/#top"
             let input = "Creators\n[alice](\(host)/profile/alice/videos/?utm_source=share#top)\n\(url)"
             #expect(LinkProcessor.organize(input) == "Creators\nA\n\(url)")
             #expect(LinkProcessor.linkCount(in: input) == 1)
@@ -147,6 +147,26 @@ struct NONOTests {
         https://x.com/amukeer
         https://x.com/ashkillash
         """)
+    }
+
+    @Test func removesShareParameterOnlyOnX() {
+        for host in ["x.com", "www.x.com", "mobile.x.com"] {
+            let url = "https://\(host)/alice"
+            #expect(LinkProcessor.organize("\(url)?s=21&lang=en#media") == "A\n\(url)?lang=en#media")
+        }
+        for host in ["example.com", "notx.com", "x.com.example.org"] {
+            let url = "https://\(host)/?s=apple"
+            #expect(LinkProcessor.organize("\(url)&utm_source=share") == "A\n\(url)")
+        }
+    }
+
+    @Test func preservesDistinctFragmentsAndSearchTerms() {
+        let base = "https://example.com/article"
+        let urls = [base, "\(base)#chapter-3", "\(base)#/user/alice", "\(base)?s=one", "\(base)?s=two"]
+        let input = urls.joined(separator: "\n")
+        #expect(LinkProcessor.linkCount(in: input) == urls.count)
+        let output = LinkProcessor.organize(input).split(separator: "\n").map(String.init)
+        #expect(Set(urls).isSubset(of: output))
     }
 
     @Test func removesCommonTrackingValuesAndDuplicates() async throws {
