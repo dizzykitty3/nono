@@ -33,7 +33,7 @@ struct ContentView: View {
                     aboutButton
                 }
 
-                NotesTextView(text: result?.text ?? "")
+                NotesTextView(result: result)
                     .padding(12)
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay {

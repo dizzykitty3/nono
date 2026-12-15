@@ -1,7 +1,31 @@
 import Testing
+import UIKit
 @testable import NONO
 
 struct NONOTests {
+    @MainActor
+    @Test func stylesPreviewWithoutChangingPlainText() throws {
+        let result = LinkProcessor.organize("📚 收藏\nhttps://x.com/9\nhttps://x.com/álîce")
+        let traits = UITraitCollection(preferredContentSizeCategory: .large)
+        let preview = NotesTextView.styledText(result, traits: traits)
+        #expect(preview.string == "📚 收藏\nA\nhttps://x.com/álîce\n#\nhttps://x.com/9")
+        #expect(preview.string == result.text)
+        let title = try #require(result.titleRange)
+        let source = preview.string as NSString
+        #expect(source.substring(with: title) == "📚 收藏")
+        #expect(result.sectionRanges.map { source.substring(with: $0) } == ["A", "#"])
+        let titleFont = try #require(preview.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+        let urlIndex = source.range(of: "https").location
+        let bodyFont = try #require(preview.attribute(.font, at: urlIndex, effectiveRange: nil) as? UIFont)
+        #expect(titleFont.pointSize > bodyFont.pointSize)
+        for range in result.sectionRanges {
+            let font = try #require(preview.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont)
+            #expect(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+            let style = try #require(preview.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)
+            #expect(style.paragraphSpacingBefore > 0)
+        }
+    }
+
     @Test func processesLargeListsWithCounts() async {
         let links = (1...1000).reversed().map { "https://x.com/user\($0)" }
         let input = (links + links.map { $0 + "?s=21" }).joined(separator: "\n")

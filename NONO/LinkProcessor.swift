@@ -7,6 +7,8 @@ enum LinkProcessor {
 
     nonisolated struct OrganizationResult: Sendable {
         let text: String
+        let titleRange: NSRange?
+        let sectionRanges: [NSRange]
         let linkCount: Int
         let originalCount: Int
         var duplicateCount: Int { originalCount - linkCount }
@@ -35,7 +37,9 @@ enum LinkProcessor {
             originalCount += 1
             if seen.insert(link.url).inserted { unique.append(link) }
         }
-        guard !unique.isEmpty else { return OrganizationResult(text: "", linkCount: 0, originalCount: 0) }
+        guard !unique.isEmpty else {
+            return OrganizationResult(text: "", titleRange: nil, sectionRanges: [], linkCount: 0, originalCount: 0)
+        }
         let locale = Locale.current
         let organizedLinks = unique
             .sorted { lhs, rhs in
@@ -45,24 +49,40 @@ enum LinkProcessor {
                 return lhs.url < rhs.url
             }
         let sections = Dictionary(grouping: organizedLinks, by: \.sectionTitle)
-        let groupedLinks = sections
+        let headings = sections
             .keys
             .sorted { lhs, rhs in
                 if lhs == "#" { return false }
                 if rhs == "#" { return true }
                 return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
             }
-            .flatMap { sectionTitle in
-                [sectionTitle] + (sections[sectionTitle] ?? []).map(\.url)
-            }
 
-        let body = groupedLinks.joined(separator: "\n")
-        // A previously organized list can start with a section heading instead of a title.
-        var text = body
-        if let title = notesTitle(in: input), input.trimmingCharacters(in: .newlines) != body {
-            text = "\(title)\n\(body)"
+        var text = ""
+        var sectionRanges = [NSRange]()
+        for heading in headings {
+            if !text.isEmpty { text.append("\n") }
+            sectionRanges.append(NSRange(location: text.utf16.count, length: heading.utf16.count))
+            text.append(heading)
+            for link in sections[heading] ?? [] {
+                text.append("\n")
+                text.append(link.url)
+            }
         }
-        return OrganizationResult(text: text, linkCount: unique.count, originalCount: originalCount)
+
+        // A previously organized list can start with a section heading instead of a title.
+        var titleRange: NSRange?
+        if let title = notesTitle(in: input), input.trimmingCharacters(in: .newlines) != text {
+            let length = title.utf16.count
+            titleRange = NSRange(location: 0, length: length)
+            text = "\(title)\n\(text)"
+            for index in sectionRanges.indices {
+                sectionRanges[index].location += length + 1
+            }
+        }
+        return OrganizationResult(
+            text: text, titleRange: titleRange, sectionRanges: sectionRanges,
+            linkCount: unique.count, originalCount: originalCount
+        )
     }
 
     nonisolated private static func notesTitle(in input: String) -> String? {

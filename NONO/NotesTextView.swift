@@ -2,7 +2,13 @@ import SwiftUI
 import UIKit
 
 struct NotesTextView: UIViewRepresentable {
-    let text: String
+    let result: LinkProcessor.OrganizationResult?
+
+    final class Coordinator {
+        var sizeCategory: ContentSizeCategory?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UITextView {
         let textView = UITextView()
@@ -19,16 +25,29 @@ struct NotesTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ textView: UITextView, context: Context) {
-        guard textView.text != text else { return }
-        textView.attributedText = styledText(text)
+        let size = context.environment.sizeCategory
+        guard context.coordinator.sizeCategory != size || textView.text != (result?.text ?? "") else { return }
+        context.coordinator.sizeCategory = size
+        textView.attributedText = result.map { Self.styledText($0, traits: textView.traitCollection) }
     }
 
-    private func styledText(_ text: String) -> NSAttributedString {
-        let result = NSMutableAttributedString(string: text)
-        let fullRange = NSRange(text.startIndex..., in: text)
-        result.addAttribute(.font, value: UIFont.preferredFont(forTextStyle: .body), range: fullRange)
-        result.addAttribute(.foregroundColor, value: UIColor.label, range: fullRange)
+    static func styledText(_ result: LinkProcessor.OrganizationResult, traits: UITraitCollection) -> NSAttributedString {
+        let text = NSMutableAttributedString(string: result.text, attributes: [
+            .font: UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits),
+            .foregroundColor: UIColor.label
+        ])
+        if let range = result.titleRange {
+            let title = UIFont.preferredFont(forTextStyle: .title2, compatibleWith: traits)
+            text.addAttribute(.font, value: title, range: range)
+        }
 
-        return result
+        let heading = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
+        for range in result.sectionRanges {
+            let style = NSMutableParagraphStyle()
+            style.paragraphSpacingBefore = range.location == 0 ? 0 : heading.lineHeight * 0.65
+            style.paragraphSpacing = heading.lineHeight * 0.2
+            text.addAttributes([.font: heading, .paragraphStyle: style], range: range)
+        }
+        return text
     }
 }
