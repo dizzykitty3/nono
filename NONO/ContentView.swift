@@ -22,6 +22,7 @@ struct ContentView: View {
     @State private var isProcessing = false
     @State private var showsProgress = false
     @State private var didCopy = false
+    @State private var showsClearConfirmation = false
     @State private var showsCopyConfirmation = false
     @State private var copyFeedbackID = UUID()
     @State private var showsAbout = false
@@ -93,7 +94,7 @@ struct ContentView: View {
 
                     GlassEffectContainer(spacing: 8) {
                         HStack(spacing: 8) {
-                            if didCopy {
+                            if result != nil {
                                 clearButton
                             }
                             actionButton
@@ -199,7 +200,9 @@ struct ContentView: View {
     }
 
     private var clearButton: some View {
-        Button(action: clearText) {
+        Button {
+            showsClearConfirmation = true
+        } label: {
             Image(systemName: "xmark")
                 .font(.title3.weight(.semibold))
                 .frame(width: 56, height: 56)
@@ -209,7 +212,13 @@ struct ContentView: View {
         .background(Circle().fill(.clear))
         .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel("Clear links")
-        .accessibilityHint("Clears the current links and prepares a new note")
+        .accessibilityHint("Asks for confirmation before clearing the organized links")
+        .confirmationDialog("Clear organized links?", isPresented: $showsClearConfirmation, titleVisibility: .visible) {
+            Button("Clear Links", role: .destructive, action: clearText)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your clipboard will stay unchanged.")
+        }
     }
 
     private var buttonColor: Color {
