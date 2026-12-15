@@ -32,6 +32,11 @@ struct ContentView: View {
     private var actionState: ActionState { result == nil ? .paste : .copy }
     private var feedbackAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.2) }
 
+    private var buttonGlass: Glass { reduceMotion ? .regular : .regular.interactive() }
+    private var copyTransition: AnyTransition {
+        reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.95))
+    }
+
     var body: some View {
         ZStack {
             VStack(alignment: .leading, spacing: 20) {
@@ -51,7 +56,13 @@ struct ContentView: View {
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay {
                         if showsProgress {
-                            ProgressView().accessibilityHidden(true)
+                            if reduceMotion {
+                                Image(systemName: "hourglass")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            } else {
+                                ProgressView().accessibilityHidden(true)
+                            }
                         } else if result == nil {
                             Text("Paste your social links here")
                                 .foregroundStyle(.secondary)
@@ -75,7 +86,7 @@ struct ContentView: View {
                         Text(statusText)
                             .font(.system(.subheadline, design: .monospaced))
                             .foregroundStyle(.primary)
-                            .contentTransition(.opacity)
+                            .contentTransition(reduceMotion ? .identity : .opacity)
                             .animation(feedbackAnimation, value: statusText)
                         ViewThatFits(in: .horizontal) {
                             Text(result?.countSummary() ?? "0 links")
@@ -85,7 +96,7 @@ struct ContentView: View {
                         }
                         .font(.system(.subheadline, design: .monospaced))
                         .foregroundStyle(.secondary)
-                        .contentTransition(.opacity)
+                        .contentTransition(reduceMotion ? .identity : .opacity)
                         .opacity(result == nil ? 0 : 1)
                         .animation(feedbackAnimation, value: result?.countSummary())
                         .accessibilityHidden(result == nil)
@@ -115,7 +126,7 @@ struct ContentView: View {
                     .background(Capsule().fill(.clear))
                     .glassEffect(.regular, in: Capsule())
                     .allowsHitTesting(false)
-                    .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                    .transition(copyTransition)
             }
         }
         .task(id: isProcessing) {
@@ -174,7 +185,7 @@ struct ContentView: View {
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .background(Circle().fill(.clear))
-        .glassEffect(.regular.interactive(), in: .circle)
+        .glassEffect(buttonGlass, in: .circle)
         .accessibilityLabel("About")
         .accessibilityHint("Opens app information")
     }
@@ -189,12 +200,12 @@ struct ContentView: View {
             }
             .font(.title3.weight(.semibold))
             .frame(width: 56, height: 56)
-            .contentTransition(.symbolEffect(.replace))
+            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
         }
         .buttonStyle(.plain)
         .foregroundStyle(.white)
         .background(Circle().fill(buttonColor))
-        .glassEffect(.regular.interactive(), in: .circle)
+        .glassEffect(buttonGlass, in: .circle)
         .accessibilityLabel(actionState == .copy ? "Copy organized links" : "Paste links")
         .accessibilityHint(actionState == .copy ? "Copies the organized links to the clipboard" : "Pastes links from the clipboard")
     }
@@ -210,7 +221,7 @@ struct ContentView: View {
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .background(Circle().fill(.clear))
-        .glassEffect(.regular.interactive(), in: .circle)
+        .glassEffect(buttonGlass, in: .circle)
         .accessibilityLabel("Clear links")
         .accessibilityHint("Asks for confirmation before clearing the organized links")
         .confirmationDialog("Clear organized links?", isPresented: $showsClearConfirmation, titleVisibility: .visible) {
@@ -297,14 +308,14 @@ struct ContentView: View {
     private func showCopyFeedback() {
         let feedbackID = UUID()
         copyFeedbackID = feedbackID
-        withAnimation(.easeOut(duration: 0.15)) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
             showsCopyConfirmation = true
         }
 
         Task {
             try? await Task.sleep(for: .seconds(1))
             guard copyFeedbackID == feedbackID else { return }
-            withAnimation(.easeIn(duration: 0.15)) {
+            withAnimation(reduceMotion ? nil : .easeIn(duration: 0.15)) {
                 showsCopyConfirmation = false
             }
         }
