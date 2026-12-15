@@ -64,8 +64,12 @@ struct ContentView: View {
                                 ProgressView().accessibilityHidden(true)
                             }
                         } else if result == nil {
-                            Text("Paste your social links here")
+                            Text("Tap \(Image(systemName: "doc.on.clipboard.fill")) to paste links. NONO sorts them and removes duplicates.")
                                 .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: 320)
+                                .padding(.horizontal, 20)
+                                .accessibilityLabel("Tap Paste to sort your links and remove duplicates.")
                                 .allowsHitTesting(false)
                         }
                     }
