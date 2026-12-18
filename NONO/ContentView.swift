@@ -94,8 +94,10 @@ struct ContentView: View {
                             .animation(feedbackAnimation, value: statusText)
                         ViewThatFits(in: .horizontal) {
                             Text(result?.countSummary() ?? "0 links")
+                                .lineLimit(2, reservesSpace: true)
                                 .fixedSize()
                             Text(result?.countSummary(separator: "\n") ?? "0 links")
+                                .lineLimit(2, reservesSpace: true)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .font(.system(.subheadline, design: .monospaced))
